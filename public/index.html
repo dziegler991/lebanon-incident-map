@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lebanon Incident Map</title>
+<meta name="description" content="Open-source map of protests and security incidents in Lebanon, built from public news channel posts and community reports. Every point links to its source.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='%238c2f24'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="panel" id="panel">
+    <header class="masthead">
+      <h1>Lebanon Incident Map</h1>
+      <p class="dek">Protests, road closures and security incidents reported by Lebanese news channels, plus reports from people on the ground. Every point links back to the post it came from.</p>
+      <p class="meta" id="updated">Loading&hellip;</p>
+    </header>
+
+    <section class="block">
+      <h2>Dates</h2>
+      <div class="presets" id="presets">
+        <button data-days="1">24 h</button><button data-days="3">3 days</button><button data-days="7" class="on">7 days</button><button data-days="30">30 days</button><button data-days="all">All</button>
+      </div>
+      <div class="daterow">
+        <label>From <input type="date" id="from"></label>
+        <label>To <input type="date" id="to"></label>
+      </div>
+      <svg id="histogram" class="histogram" role="img" aria-label="Incidents per day"></svg>
+    </section>
+
+    <section class="block">
+      <h2>Type</h2>
+      <ul class="checks" id="cats"></ul>
+    </section>
+
+    <section class="block">
+      <h2>Sources</h2>
+      <ul class="checks" id="sources"></ul>
+      <label class="check"><input type="checkbox" id="multiOnly"> <span>Only incidents reported by 2+ outlets</span></label>
+    </section>
+
+    <section class="block">
+      <h2>Community reports</h2>
+      <ul class="checks">
+        <li><label class="check"><input type="checkbox" id="showConfirmed" checked> <span class="swatch report confirmed"></span><span>Confirmed by reporter</span><span class="count" id="nConfirmed"></span></label></li>
+        <li><label class="check"><input type="checkbox" id="showTentative" checked> <span class="swatch report tentative"></span><span>Tentative / planned</span><span class="count" id="nTentative"></span></label></li>
+      </ul>
+      <button class="btn primary wide" id="addReport">Add a report</button>
+    </section>
+
+    <section class="block list-block">
+      <h2><span id="listTitle">Incidents</span></h2>
+      <input type="search" id="search" placeholder="Search text or place">
+      <ol class="feed" id="feed"></ol>
+    </section>
+
+    <footer class="colophon">
+      <p>Points are placed at the most specific place named in the post (town, neighbourhood or landmark), not at an exact address. Posts from different outlets about the same event are merged. Community reports are not verified.</p>
+      <p><a href="https://github.com/dziegler991/lebanon-incident-map" target="_blank" rel="noopener">Source code (MIT)</a> &middot; <a href="#" id="dlGeojson">GeoJSON</a> &middot; <a href="#" id="dlCsv">CSV</a></p>
+    </footer>
+  </aside>
+
+  <main class="mapwrap">
+    <div id="map"></div>
+    <div class="maptools">
+      <button class="btn" id="togglePanel" aria-controls="panel">Filters</button>
+      <button class="btn" id="exportPng" title="Save the current map view as a PNG">Export image</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="export-head" id="exportHead" hidden></div>
+  </main>
+</div>
+
+<div class="sheet" id="reportSheet" hidden>
+  <form id="reportForm" novalidate>
+    <div class="sheet-head">
+      <h2>Add a report</h2>
+      <button type="button" class="x" id="closeReport" aria-label="Close">&times;</button>
+    </div>
+    <p class="hint" id="pickHint">Click the map where it is happening. You can drag the pin afterwards.</p>
+    <label>What is happening <input name="title" maxlength="140" required placeholder="e.g. Sit-in outside the Grand Serail"></label>
+    <div class="two">
+      <label>Type <select name="category" id="reportCat"></select></label>
+      <label>When <input type="datetime-local" name="event_at" required></label>
+    </div>
+    <fieldset class="status">
+      <legend>Status</legend>
+      <label><input type="radio" name="status" value="confirmed" checked> Confirmed &mdash; happening or happened</label>
+      <label><input type="radio" name="status" value="tentative"> Tentative &mdash; planned, called for or unconfirmed</label>
+    </fieldset>
+    <label>Place name <span class="opt">optional</span><input name="place" maxlength="120" placeholder="e.g. Riad al-Solh, Beirut"></label>
+    <label>Details <span class="opt">optional</span><textarea name="description" rows="3" maxlength="1500"></textarea></label>
+    <label>Link to a post, photo or article <span class="opt">optional</span><input name="source_url" type="url" maxlength="500" placeholder="https://"></label>
+    <input name="website" class="hp" tabindex="-1" autocomplete="off">
+    <p class="fine">Reports are public. Don't include names or faces of private people.</p>
+    <p class="error" id="reportError" role="alert"></p>
+    <div class="sheet-foot"><button type="submit" class="btn primary" id="submitReport" disabled>Submit report</button></div>
+  </form>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+<script src="https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js" crossorigin=""></script>
+<script src="/app.js"></script>
+</body>
+</html>
