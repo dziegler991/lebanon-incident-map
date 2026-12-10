@@ -1,0 +1,14 @@
+# Pulls new posts from the sources every few minutes so the map stays current even when nobody has it open.
+# GitHub may delay scheduled runs by several minutes at busy times.
+name: refresh-sources
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Refresh
+        run: curl -fsS -o /dev/null -w "%{http_code}\n" "https://lebanon-incident-map.vercel.app/api/incidents?refresh=1&days=1"
