@@ -14,8 +14,13 @@ create table if not exists public.lebmap_posts (
   lat double precision not null,
   lon double precision not null,
   precision text,                      -- spot | town | city | admin | area
+  media jsonb default '[]'::jsonb,     -- photos / videos attached to the post
+  geo_match text,                      -- words in the post that placed the point
+  geo_method text,                     -- curated | gazetteer | gazetteer-resolved | gazetteer-ambiguous
   created_at timestamptz default now()
 );
+-- upgrading an older install:
+alter table public.lebmap_posts add column if not exists media jsonb default '[]'::jsonb, add column if not exists geo_match text, add column if not exists geo_method text;
 create index if not exists lebmap_posts_posted_at_idx on public.lebmap_posts (posted_at desc);
 
 create table if not exists public.lebmap_reports (
@@ -34,6 +39,20 @@ create table if not exists public.lebmap_reports (
   hidden boolean not null default false -- set true to remove a report from the map
 );
 create index if not exists lebmap_reports_event_at_idx on public.lebmap_reports (event_at desc);
+
+create table if not exists public.lebmap_corrections (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz default now(),
+  post_ids text[],                     -- posts of the incident that was moved
+  report_id uuid,                      -- or the community report that was moved
+  lat double precision not null,
+  lon double precision not null,
+  place text,
+  note text,
+  ip_hash text,
+  hidden boolean not null default false
+);
+alter table public.lebmap_corrections enable row level security;
 
 create table if not exists public.lebmap_state (key text primary key, value jsonb, updated_at timestamptz default now());
 

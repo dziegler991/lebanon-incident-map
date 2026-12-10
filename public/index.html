@@ -20,12 +20,16 @@
       <h1>Lebanon Incident Map</h1>
       <p class="dek">Protests, road closures and security incidents reported by Lebanese news channels, plus reports from people on the ground. Every point links back to the post it came from.</p>
       <p class="meta" id="updated">Loading&hellip;</p>
+      <div class="mastactions">
+        <button class="btn" id="refreshBtn" title="Pull the newest posts from every source now">Refresh sources</button>
+        <a href="#method" data-open="method">How locations are found</a>
+      </div>
     </header>
 
     <section class="block">
       <h2>Dates</h2>
       <div class="presets" id="presets">
-        <button data-days="1">24 h</button><button data-days="3">3 days</button><button data-days="7" class="on">7 days</button><button data-days="30">30 days</button><button data-days="all">All</button>
+        <button data-days="today" title="Since midnight, Beirut time">Today</button><button data-days="24h">24 h</button><button data-days="3">3 days</button><button data-days="7" class="on">7 days</button><button data-days="30">30 days</button><button data-days="all">All</button>
       </div>
       <div class="daterow">
         <label>From <input type="date" id="from"></label>
@@ -35,14 +39,18 @@
     </section>
 
     <section class="block">
-      <h2>Type</h2>
+      <h2>Type <span class="quick"><button type="button" class="lnk" id="onlyStreet">Protests &amp; closures only</button> · <button type="button" class="lnk" id="allTypes">All</button></span></h2>
       <ul class="checks" id="cats"></ul>
     </section>
 
     <section class="block">
       <h2>Sources</h2>
       <ul class="checks" id="sources"></ul>
-      <label class="check"><input type="checkbox" id="multiOnly"> <span>Only incidents reported by 2+ outlets</span></label>
+      <ul class="checks extra">
+        <li><label class="check"><input type="checkbox" id="multiOnly"> <span>Only incidents reported by 2+ outlets</span></label></li>
+        <li><label class="check"><input type="checkbox" id="dupOnly"> <span>Only possible duplicates across sources</span><span class="count" id="nDups"></span></label></li>
+        <li><label class="check"><input type="checkbox" id="hideApprox"> <span>Hide approximate (district-level) locations</span></label></li>
+      </ul>
     </section>
 
     <section class="block">
@@ -56,13 +64,18 @@
 
     <section class="block list-block">
       <h2><span id="listTitle">Incidents</span></h2>
-      <input type="search" id="search" placeholder="Search text or place">
+      <div class="searchrow">
+        <input type="search" id="search" placeholder="Search text or place">
+        <label class="langpick" title="Language for the Translate button on each post">Translate to
+          <select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select>
+        </label>
+      </div>
       <ol class="feed" id="feed"></ol>
     </section>
 
     <footer class="colophon">
-      <p>Points are placed at the most specific place named in the post (town, neighbourhood or landmark), not at an exact address. Posts from different outlets about the same event are merged. Community reports are not verified.</p>
-      <p><a href="https://github.com/dziegler991/lebanon-incident-map" target="_blank" rel="noopener">Source code (MIT)</a> &middot; <a href="#" id="dlGeojson">GeoJSON</a> &middot; <a href="#" id="dlCsv">CSV</a></p>
+      <p>Points are placed at the most specific place named in the post (town, neighbourhood or landmark), not at an exact address. <a href="#method" data-open="method">How locations are found</a>. Posts from different outlets about the same event are merged; near-matches are flagged as possible duplicates. Community reports and location corrections are not verified.</p>
+      <p><a href="https://github.com/dziegler991/lebanon-incident-map" target="_blank" rel="noopener">Source code (MIT)</a> &middot; <a href="#" data-export="xlsx">Excel</a> &middot; <a href="#" data-export="csv">CSV</a> &middot; <a href="#" data-export="geojson">GeoJSON</a></p>
       <p>Basemaps: Esri, OpenStreetMap, OpenTopoMap. Places: GeoNames.</p>
     </footer>
   </aside>
@@ -71,8 +84,18 @@
     <div id="map"></div>
     <div class="maptools">
       <button class="btn" id="togglePanel" aria-controls="panel">Filters</button>
-      <button class="btn" id="exportPng" title="Save the current map view as a PNG">Export image</button>
+      <details class="menu">
+        <summary class="btn">Export</summary>
+        <div class="menu-list">
+          <a href="#" data-export="png">Map image (PNG)</a>
+          <a href="#" data-export="xlsx">Excel (.xlsx)</a>
+          <a href="#" data-export="csv">CSV</a>
+          <a href="#" data-export="geojson">GeoJSON</a>
+          <small>Exports what the current filters show.</small>
+        </div>
+      </details>
     </div>
+    <div class="toast" id="toast" role="status" hidden></div>
     <div class="legend" id="legend"></div>
     <div class="export-head" id="exportHead" hidden></div>
   </main>
@@ -104,6 +127,50 @@
     <div class="sheet-foot"><button type="submit" class="btn primary" id="submitReport" disabled>Submit report</button></div>
   </form>
 </div>
+
+<div class="sheet" id="corrSheet" hidden>
+  <form id="corrForm" novalidate>
+    <div class="sheet-head">
+      <h2>Correct the location</h2>
+      <button type="button" class="x" id="closeCorr" aria-label="Close">&times;</button>
+    </div>
+    <p class="corr-what" id="corrWhat"></p>
+    <p class="hint" id="corrHint"></p>
+    <label>Place name <span class="opt">optional</span><input name="place" maxlength="120" placeholder="e.g. Cola bridge, Beirut"></label>
+    <label>How do you know? <span class="opt">optional</span><input name="note" maxlength="500" placeholder="e.g. I'm there / the video shows the Hazmieh bridge"></label>
+    <input name="website" class="hp" tabindex="-1" autocomplete="off">
+    <p class="fine">The new position is shown to everyone straight away, labelled as moved by a visitor, with the automatic placement kept for reference.</p>
+    <p class="error" id="corrError" role="alert"></p>
+    <div class="sheet-foot"><button type="button" class="btn" id="cancelCorr">Cancel</button> <button type="submit" class="btn primary" id="saveCorr" disabled>Save location</button></div>
+  </form>
+</div>
+
+<dialog class="method" id="method" aria-labelledby="methodTitle">
+  <div class="method-head"><h2 id="methodTitle">How locations are found</h2><button type="button" class="x" id="closeMethod" aria-label="Close">&times;</button></div>
+  <div class="method-body">
+    <p>Every point on the map comes from a post published by one of the sources listed in the side panel, or from a visitor's report. Nothing is placed by hand except corrections and reports, which are labelled.</p>
+    <h3>1. Collecting posts</h3>
+    <p>The site reads each source's public feed: MTV Lebanon, NNA, LBCI and Lebanon Debate through their public Telegram channels; Daleel Beiruty through the live mirror of its WhatsApp channel on daleelbeiruty.com. 961 News has no public web feed; its posts appear when a WhatsApp export is imported. Feeds are checked whenever the stored data is more than 3 minutes old, every few minutes by a scheduled job, and on demand with <b>Refresh sources</b>.</p>
+    <h3>2. Deciding whether a post is an incident</h3>
+    <p>Arabic and English keyword rules sort posts into protests and sit-ins, road closures, strikes and shelling, explosions, shootings and clashes, security operations, and fires and accidents. Interviews and commentary are skipped, and so are posts about other countries unless they name a Lebanese place. Digest posts that bundle several headlines are split, and each headline is judged on its own.</p>
+    <h3>3. Finding the place</h3>
+    <p>The text is matched against two place lists:</p>
+    <ul>
+      <li>a hand-checked list of about 190 Lebanese neighbourhoods, squares, bridges, roundabouts, highways, camps and institutions where protests and closures often happen (Riad al-Solh, the Ring, Cola, Jal el-Dib, Khaldeh, Al-Nour Square, Elia Square and so on), and</li>
+      <li>every town, village and district in <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> for Lebanon (CC BY 4.0), in Arabic and Latin spellings.</li>
+    </ul>
+    <p>Arabic spelling differences are normalised (hamza forms, taa marbuta, alif maqsura, attached prepositions such as ب and في). When a post names several places, the most specific one wins: a landmark or neighbourhood beats a town, and a town beats a district or region. Names that are also everyday words (for example صور, المطار, الحدث) only count when a place word such as “في” or “بلدة” comes before them.</p>
+    <p>Two checks keep same-named places apart. If a name belongs to villages far from each other, the one nearest the other places in the post is used; if there is no other clue, the point is marked as possibly the wrong one. If a neighbourhood name is followed by a different town (“حي الرويس في النبطية الفوقا”), the point goes to that town, not to the Beirut neighbourhood of the same name.</p>
+    <h3>4. How exact a point is</h3>
+    <p>Points sit at the centre of the place named: a landmark or neighbourhood (usually within a few hundred metres), a town or village centre, or, for posts that only name a district or region, that area's centre. Those approximate points are drawn as hollow circles and can be hidden with a filter. Every popup has a <b>Why here</b> note quoting the words that placed the point.</p>
+    <h3>5. Corrections</h3>
+    <p>Anyone can drag a point to where an event actually is. Corrections take effect for everyone straight away, are labelled “moved by a visitor” with the automatic placement kept, and can be removed in the database if abused.</p>
+    <h3>6. Dates and duplicates</h3>
+    <p>Times are the source's publication time, shown in Beirut time. Daleel Beiruty's mirror only gives a time of day, so its dates are inferred and marked “approx.”. Posts of the same type, within 3 km and close in time with similar wording are merged into one incident that lists every outlet. Incidents that were not merged but are within 6 km and 8 hours of each other, from different outlets or with partly similar wording, are flagged as <b>possible duplicates</b> and linked to each other.</p>
+    <h3>Limits</h3>
+    <p>This is automatic text matching, not verification. A post can name a place that isn't where the event is (a protest “in solidarity with” a town, a closure “towards” a city), and some places are missing from both lists. Check the linked post before relying on a point. The code is open source; improvements to the place list and rules are welcome on <a href="https://github.com/dziegler991/lebanon-incident-map" target="_blank" rel="noopener">GitHub</a>.</p>
+  </div>
+</dialog>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>

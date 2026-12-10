@@ -1,9 +1,7 @@
-import crypto from 'node:crypto';
 import { db, dbReady } from '../lib/db.js';
 import { CATEGORIES } from '../lib/core.js';
 
-const inLebanon = (lat, lon) => lat > 32.95 && lat < 34.75 && lon > 34.95 && lon < 36.75;
-const clean = (s, n) => String(s || '').replace(/[\u0000-\u0008\u000B-\u001F]/g, '').trim().slice(0, n);
+import { inLebanon, clean, ipHash, recentCount } from '../lib/guard.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
@@ -21,11 +19,8 @@ export default async function handler(req, res) {
     if (isNaN(eventAt) || eventAt > Date.now() + 60 * 864e5 || eventAt < Date.now() - 365 * 864e5) return res.status(400).json({ error: 'Check the date and time.' });
     let source_url = clean(b.source_url, 500);
     if (source_url && !/^https?:\/\//i.test(source_url)) source_url = '';
-    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
-    const ip_hash = crypto.createHash('sha256').update(ip + (process.env.SUPABASE_URL || '')).digest('hex').slice(0, 32);
-    const hourAgo = new Date(Date.now() - 3600e3).toISOString();
-    const { range } = await db('lebmap_reports?select=id&ip_hash=eq.' + ip_hash + '&created_at=gte.' + hourAgo, { prefer: 'count=exact', headers: { Range: '0-0' } });
-    const count = range ? parseInt(range.split('/')[1], 10) || 0 : 0;
+    const ip_hash = ipHash(req);
+    const count = await recentCount('lebmap_reports', ip_hash);
     if (count >= 6) return res.status(429).json({ error: 'Too many reports from this connection. Try again in an hour.' });
     const row = { event_at: eventAt.toISOString(), category, status, title, description: clean(b.description, 1500) || null, place: clean(b.place, 120) || null,
       lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5, source_url: source_url || null, ip_hash };
