@@ -17,6 +17,7 @@
     multiOnly: false, showConfirmed: true, showTentative: true, q: '', loadedDays: 0
   };
   var $ = function (id) { return document.getElementById(id); };
+  var tidy = function (s) { return String(s || '').replace(/https?:\/\/\S+/g, '').replace(/\s{2,}/g, ' ').trim(); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
 
   // ---------- time helpers (always shown in Beirut time) ----------
@@ -37,21 +38,29 @@
     .setView([33.87, 35.85], 9);
   map.setMaxBounds([[32.6, 34.4], [35.1, 37.2]]);
   var tileOpts = { crossOrigin: 'anonymous', maxZoom: 19 };
+  var ESRI = 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
   var basemaps = {
-    'Light': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', Object.assign({ subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }, tileOpts)),
-    'Muted streets': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', Object.assign({ subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }, tileOpts)),
-    'Dark': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', Object.assign({ subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }, tileOpts)),
+    'Light': L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16, attribution: ESRI }, tileOpts)),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16 }, tileOpts))
+    ]),
+    'Streets': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: ESRI }, tileOpts)),
+    'Dark': L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16, attribution: ESRI }, tileOpts)),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16 }, tileOpts))
+    ]),
     'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', Object.assign({ attribution: '&copy; OpenStreetMap contributors' }, tileOpts)),
     'Satellite': L.layerGroup([
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }, tileOpts)),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: '' }, tileOpts))
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', Object.assign({}, tileOpts))
     ]),
     'Terrain': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', Object.assign({ subdomains: 'abc', maxZoom: 17, attribution: '&copy; OpenStreetMap contributors, SRTM &copy; OpenTopoMap (CC-BY-SA)' }, tileOpts))
   };
   var saved = localStorage.getItem('lim.basemap');
   (basemaps[saved] || basemaps['Light']).addTo(map);
   L.control.layers(basemaps, null, { position: 'topright', collapsed: window.innerWidth < 820 }).addTo(map);
-  map.on('baselayerchange', function (e) { localStorage.setItem('lim.basemap', e.name); });
+  map.on('baselayerchange', function (e) { localStorage.setItem('lim.basemap', e.name); document.body.classList.toggle('dark-map', e.name === 'Dark' || e.name === 'Satellite'); });
+  document.body.classList.toggle('dark-map', saved === 'Dark' || saved === 'Satellite');
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
   var cluster = L.markerClusterGroup({
@@ -83,7 +92,7 @@
       '<div class="sub">' + esc(fmtFull.format(new Date(inc.date))) + ' · ' + inc.sources.length + ' post' + (inc.sources.length > 1 ? 's' : '') + ', ' + inc.source_count + ' outlet' + (inc.source_count > 1 ? 's' : '') + '</div>';
     srcs.forEach(function (s) {
       h += '<div class="src"><div class="who"><b>' + esc(sourceName(s.source)) + '</b><span>' + esc(fmtShort.format(new Date(s.posted_at))) + (s.approx_date ? ' (approx.)' : '') + '</span></div>' +
-        '<p dir="auto">' + esc(s.text) + '</p><div class="links">' +
+        '<p dir="auto">' + esc(tidy(s.text)) + '</p><div class="links">' +
         (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + (s.url.indexOf('t.me/') > -1 ? 'Telegram post' : s.url.indexOf('whatsapp.com') > -1 ? 'WhatsApp channel' : 'Source') + ' &#8599;</a>' : '') +
         (s.original_url ? '<a href="' + esc(s.original_url) + '" target="_blank" rel="noopener">Original on X &#8599;</a>' : '') + '</div></div>';
     });
@@ -165,7 +174,7 @@
   }
 
   function renderFeed(f) {
-    var items = f.inc.map(function (i) { return { k: 'n' + i.id, t: i.date, cat: i.category, place: i.place, text: i.sources[0].text, n: i.source_count, r: false }; })
+    var items = f.inc.map(function (i) { return { k: 'n' + i.id, t: i.date, cat: i.category, place: i.place, text: tidy(i.sources[0].text), n: i.source_count, r: false }; })
       .concat(f.rep.map(function (r) { return { k: 'r' + r.id, t: r.event_at, cat: r.category, place: r.place || 'Community report', text: r.title, n: 0, r: r.status }; }))
       .sort(function (a, b) { return new Date(b.t) - new Date(a.t); });
     $('listTitle').textContent = items.length + ' on the map';
@@ -198,7 +207,7 @@
     f.inc.forEach(function (i) { var k = dayKey(i.date); cnt[k] = (cnt[k] || 0) + 1; });
     f.rep.forEach(function (x) { var k = dayKey(x.event_at); rc[k] = (rc[k] || 0) + 1; });
     var max = Math.max.apply(null, days.map(function (d) { return (cnt[d] || 0) + (rc[d] || 0); }).concat([1]));
-    var bw = W / Math.max(days.length, 1); var top = 4, base = H - 14;
+    var bw = W / Math.max(days.length, 1); var top = 14, base = H - 14;
     var out = '';
     days.forEach(function (d, i) {
       var a = cnt[d] || 0, b = rc[d] || 0;
@@ -211,7 +220,7 @@
     if (days.length) {
       out += '<text x="0" y="' + (H - 2) + '">' + days[0].slice(5) + '</text>';
       out += '<text x="' + W + '" y="' + (H - 2) + '" text-anchor="end">' + days[days.length - 1].slice(5) + '</text>';
-      out += '<text x="' + W + '" y="10" text-anchor="end">max ' + max + '/day</text>';
+      out += '<text x="' + W + '" y="9" text-anchor="end">peak ' + max + '/day</text>';
     }
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.innerHTML = out;
@@ -255,11 +264,11 @@
   $('showConfirmed').addEventListener('change', function (e) { state.showConfirmed = e.target.checked; render(); });
   $('showTentative').addEventListener('change', function (e) { state.showTentative = e.target.checked; render(); });
   var st; $('search').addEventListener('input', function (e) { clearTimeout(st); st = setTimeout(function () { state.q = e.target.value; render(); }, 150); });
-  $('togglePanel').addEventListener('click', function () { $('panel').classList.toggle('open'); });
+  $('togglePanel').addEventListener('click', function (e) { var p = $('panel'); if (!p.classList.contains('open')) p.scrollTop = 0; p.classList.toggle('open'); e.currentTarget.blur(); });
 
   // ---------- data ----------
   function load(days) {
-    $('updated').textContent = 'Loading…';
+    $('updated').textContent = state.data ? 'Loading more history…' : 'Loading…';
     return fetch('/api/incidents?days=' + days).then(function (r) { return r.json(); }).then(function (d) {
       if (d.error) throw new Error(d.error);
       var first = !state.data; state.data = d; state.loadedDays = days;
@@ -269,7 +278,7 @@
       render();
     }).catch(function (e) { $('updated').textContent = 'Could not load data (' + e.message + '). Retrying in 30 s.'; setTimeout(function () { load(days); }, 30000); });
   }
-  function ensureLoaded(days) { if (days > state.loadedDays) load(Math.min(Math.max(days, 7), 730)); }
+  function ensureLoaded(days) { if (days > state.loadedDays) load(Math.min(Math.max(days, 60), 730)); }
   setInterval(function () { if (!document.hidden) load(state.loadedDays || 30); }, 5 * 60 * 1000);
 
   // ---------- exports ----------
@@ -318,7 +327,7 @@
   // ---------- community reports ----------
   var picking = false, pickMarker = null;
   function openReport() {
-    $('reportSheet').hidden = false; picking = true; document.body.classList.add('picking');
+    $('reportSheet').hidden = false; $('reportSheet').scrollTop = 0; picking = true; document.body.classList.add('picking');
     var now = new Date(); var p = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).reduce(function (o, x) { o[x.type] = x.value; return o; }, {});
     $('reportForm').event_at.value = p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute;
     if (window.innerWidth < 820) $('panel').classList.remove('open');
@@ -337,8 +346,10 @@
       pickMarker = L.marker(e.latlng, { draggable: true, icon: L.divIcon({ className: '', html: '<div class="rpt" style="background:#1c1b19;width:16px;height:16px"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(map);
     } else pickMarker.setLatLng(e.latlng);
     $('pickHint').className = 'hint ok'; $('pickHint').textContent = 'Location set (' + e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4) + '). Drag the pin to adjust.';
-    $('submitReport').disabled = false;
+    syncSubmit();
   });
+  function syncSubmit() { $('submitReport').disabled = !(pickMarker && $('reportForm').title.value.trim().length >= 4); }
+  $('reportForm').title.addEventListener('input', syncSubmit);
   function beirutLocalToIso(v) {
     var d = v.split('T'); var t = d[1].split(':');
     var mid = beirutMidnight(d[0]);

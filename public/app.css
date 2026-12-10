@@ -72,13 +72,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .feed .more { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 0; cursor: default; }
 .colophon { padding: 14px 22px 22px; font-size: 12px; color: var(--muted); }
 .colophon p { margin: 0 0 8px; }
-.mapwrap { position: relative; min-width: 0; }
+.mapwrap { position: relative; min-width: 0; z-index: 0; }
 #map { position: absolute; inset: 0; background: #e8e4dc; }
 .maptools { position: absolute; top: 12px; left: 56px; z-index: 500; display: flex; gap: 8px; }
 #togglePanel { display: none; }
 .legend { position: absolute; left: 12px; bottom: 24px; z-index: 500; background: rgba(251, 250, 248, 0.94); border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; font-size: 12px; display: grid; gap: 3px; }
-.legend div { display: flex; align-items: center; gap: 7px; }
-.export-head { position: absolute; top: 0; left: 0; right: 0; z-index: 700; background: rgba(251, 250, 248, 0.96); border-bottom: 1px solid var(--ink); padding: 12px 16px; }
+.legend div { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.dark-map .legend, .dark-map .export-head { background: rgba(251, 250, 248, 0.97); }
+.leaflet-control-attribution { white-space: nowrap; }
+.export-head { position: absolute; top: 0; left: 0; right: 0; z-index: 700; background: #fbfaf8; border-bottom: 1px solid var(--ink); padding: 12px 16px; }
 .export-head h3 { margin: 0; font: 600 20px/1.2 var(--serif); }
 .export-head p { margin: 2px 0 0; font: 12px var(--mono); color: var(--ink-2); }
 
@@ -108,7 +110,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .picking .leaflet-container { cursor: crosshair; }
 
 /* report sheet */
-.sheet { position: fixed; right: 16px; top: 16px; z-index: 1000; width: 380px; max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--card); border: 1px solid var(--ink); border-radius: 3px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); }
+.sheet { position: fixed; right: 16px; top: 172px; z-index: 1000; width: 380px; max-height: calc(100dvh - 188px); overflow-y: auto; background: var(--card); border: 1px solid var(--ink); border-radius: 3px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); }
 .sheet form { padding: 16px 18px 18px; display: grid; gap: 10px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet h2 { margin: 0; font: 600 18px var(--serif); }
@@ -134,7 +136,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .mapwrap { height: 100dvh; }
   #togglePanel { display: inline-block; }
   .maptools { left: 52px; }
-  .legend { bottom: 18px; font-size: 11px; }
+  .legend { display: none; }
+  .leaflet-control-layers-expanded { font-size: 12px; }
   .sheet { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 80dvh; }
   .leaflet-popup-content { width: 260px !important; }
 }
