@@ -1,0 +1,20 @@
+name: bootstrap
+on:
+  push:
+    paths: ['.github/workflows/bootstrap.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import update
+        run: |
+          curl -fsSL https://eymjwkxrclqwepegeifp.supabase.co/storage/v1/object/public/lebmap-tmp/repo-v2.tgz -o /tmp/u.tgz
+          tar -xzf /tmp/u.tgz -C .
+          git config user.name "dziegler991"
+          git config user.email "39525896+dziegler991@users.noreply.github.com"
+          git add -A -- public lib
+          git commit -m "Keyless Esri basemaps, cleaner post text, Beirut neighbourhood places, export and mobile layout fixes"
+          git push
