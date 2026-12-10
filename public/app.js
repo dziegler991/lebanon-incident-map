@@ -54,7 +54,7 @@
   var basemaps = {
     'Light': L.layerGroup([
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16, attribution: ESRI }, tileOpts)),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16 }, tileOpts))
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', Object.assign({ maxNativeZoom: 16, zIndex: 2 }, tileOpts))
     ]),
     'Streets': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: ESRI }, tileOpts)),
     'Dark': L.layerGroup([
@@ -166,15 +166,20 @@
       '<div class="actions"><button type="button" class="lnk strong" data-act="correct" data-k="r' + esc(r.id) + '">Wrong location? Drag it to the right place</button></div></div>';
   }
 
+  // keep an open popup fully on screen after its content grows (translation, embedded post)
+  var openPopup = null;
+  map.on('popupopen', function (e) { openPopup = e.popup; });
+  map.on('popupclose', function (e) { if (openPopup === e.popup) openPopup = null; });
+  function relayout() { if (openPopup) { openPopup.update(); } }
   // popup actions: translate, embed, jump to duplicate, correct location
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;
     var act = b.getAttribute('data-act');
     if (act === 'translate') {
       var box = b.closest('.src'); var out = box.querySelector('.tr');
-      if (!out.hidden && out.getAttribute('data-lang') === state.lang) { out.hidden = true; b.textContent = 'Translate'; return; }
+      if (!out.hidden && out.getAttribute('data-lang') === state.lang) { out.hidden = true; b.textContent = 'Translate'; relayout(); return; }
       var text = Array.prototype.map.call(box.querySelectorAll('.txt'), function (p) { return p.textContent; }).join('\n');
-      out.hidden = false; out.textContent = 'Translating…'; b.disabled = true;
+      out.hidden = false; out.textContent = 'Translating…'; b.disabled = true; relayout();
       fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, to: state.lang }) })
         .then(function (r) { return r.json(); })
         .then(function (j) {
@@ -182,16 +187,19 @@
           out.setAttribute('data-lang', state.lang);
           out.innerHTML = '<p dir="auto">' + esc(j.text) + '</p><small>Machine translation (' + esc(j.engine) + '). Check the original before relying on details.</small>';
           b.textContent = 'Hide translation';
+          relayout();
         })
         .catch(function () {
+          setTimeout(relayout, 0);
           out.innerHTML = '<small>Translation service unavailable. <a target="_blank" rel="noopener" href="https://translate.google.com/?sl=auto&tl=' + state.lang + '&op=translate&text=' + encodeURIComponent(text.slice(0, 1500)) + '">Open in Google Translate &#8599;</a></small>';
         })
         .then(function () { b.disabled = false; });
     } else if (act === 'embed') {
       var holder = b.closest('.src').querySelector('.embed');
-      if (!holder.hidden) { holder.hidden = true; holder.innerHTML = ''; b.textContent = 'Show post with media'; return; }
+      if (!holder.hidden) { holder.hidden = true; holder.innerHTML = ''; b.textContent = 'Show post with media'; relayout(); return; }
       holder.hidden = false; b.textContent = 'Hide post';
       holder.innerHTML = '<iframe src="' + esc(b.getAttribute('data-src')) + '" loading="lazy" title="Original post" referrerpolicy="no-referrer"></iframe>';
+      relayout();
     } else if (act === 'goto') {
       var m = markerById[b.getAttribute('data-k')];
       if (m) { map.closePopup(); cluster.zoomToShowLayer(m, function () { m.openPopup(); }); }
@@ -240,12 +248,12 @@
     var layers = [];
     f.inc.forEach(function (i) {
       var m = L.marker([i.lat, i.lon], { icon: newsIcon(i), title: CATS[i.category].label + ' — ' + i.place });
-      m.bindPopup(function () { return newsPopup(i); }, { maxWidth: 360, autoPanPadding: [20, 60] });
+      m.bindPopup(function () { return newsPopup(i); }, { maxWidth: 360, autoPanPaddingTopLeft: [20, 64], autoPanPaddingBottomRight: [20, 30] });
       markerById['n' + i.id] = m; layers.push(m);
     });
     f.rep.forEach(function (r) {
       var m = L.marker([r.lat, r.lon], { icon: reportIcon(r), title: r.title });
-      m.bindPopup(function () { return reportPopup(r); }, { maxWidth: 360, autoPanPadding: [20, 60] });
+      m.bindPopup(function () { return reportPopup(r); }, { maxWidth: 360, autoPanPaddingTopLeft: [20, 64], autoPanPaddingBottomRight: [20, 30] });
       markerById['r' + r.id] = m; layers.push(m);
     });
     cluster.addLayers(layers);
@@ -519,7 +527,8 @@
     $('corrForm').reset(); $('corrError').textContent = '';
     $('corrSheet').hidden = false; document.body.classList.add('picking');
     if (window.innerWidth < 820) $('panel').classList.remove('open');
-    map.setView([item.lat, item.lon], Math.max(map.getZoom(), 14));
+    map.setView([item.lat, item.lon], Math.max(map.getZoom(), 14), { animate: false });
+    if (window.innerWidth < 820) { var sh = $('corrSheet').offsetHeight; map.panBy([0, Math.round(sh / 2) + 10], { animate: false }); }
     syncCorr();
   }
   function syncCorr() {

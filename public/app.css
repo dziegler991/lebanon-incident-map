@@ -205,6 +205,9 @@ dialog.method::backdrop { background: rgba(28,27,25,.45); }
   .sheet { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 80dvh; }
   .leaflet-popup-content { width: 260px !important; }
   .maptools { flex-wrap: wrap; }
-  .pop .embed iframe { height: 340px; }
+  .pop .embed iframe { height: 300px; }
+  .leaflet-popup-content { max-height: 55dvh; }
+  #corrSheet { max-height: 46dvh; }
+  #corrSheet .fine { display: none; }
   .toast { top: 56px; }
 }
