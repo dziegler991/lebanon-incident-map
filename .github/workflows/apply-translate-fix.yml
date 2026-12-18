@@ -1,0 +1,115 @@
+name: apply-translate-fix (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apply-translate-fix.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch translate (replace text in place) and popup relayout
+        run: |
+          cat > /tmp/fix.py <<'PYEOF'
+          import pathlib
+          p=pathlib.Path('public/app.js'); s=p.read_text()
+          a=s.index('  function relayout() {'); b=s.index("    } else if (act === 'embed') {")
+          NEW=r'''  // Re-measure and re-pan the open popup WITHOUT rebuilding it. (Leaflet's popup.update() re-runs the
+            // content function, which threw away translations and embedded posts as soon as they were inserted.)
+            function relayout() {
+              var p = openPopup; if (!p || !p._map) return;
+              if (p._updateLayout && p._updatePosition) { p._updateLayout(); p._updatePosition(); if (p._adjustPan) p._adjustPan(); }
+            }
+            // ---------- translation: replaces the post text in place; "Show original" puts it back ----------
+            // Once someone translates a post, later popups are translated automatically until they choose "Show original".
+            var trCache = {};
+            var AR = /[\u0600-\u06FF]/;
+            function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+            function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+            state.autoTr = lsGet('lim.autotr') === '1';
+            function setAutoTr(on) { state.autoTr = on; lsSet('lim.autotr', on ? '1' : '0'); }
+            function trButton(box) { return box.querySelector('[data-act=translate]'); }
+            function showOriginal(box) {
+              Array.prototype.forEach.call(box.querySelectorAll('.txt'), function (p) {
+                if (p.hasAttribute('data-orig')) { p.textContent = p.getAttribute('data-orig'); p.removeAttribute('lang'); p.classList.remove('translated'); }
+              });
+              box.removeAttribute('data-tr');
+              var out = box.querySelector('.tr'); if (out) { out.hidden = true; out.innerHTML = ''; }
+              var b = trButton(box); if (b) { b.textContent = 'Translate'; b.disabled = false; }
+              relayout();
+            }
+            function translateOne(text, lang) {
+              var key = lang + '|' + text;
+              if (trCache[key]) return Promise.resolve(trCache[key]);
+              var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+              var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+              return fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, to: lang }), signal: ctl ? ctl.signal : undefined })
+                .then(function (r) { return r.json().then(function (j) { if (!r.ok || j.error || typeof j.text !== 'string') throw new Error(j.error || ('HTTP ' + r.status)); return j; }); })
+                .then(function (j) { if (timer) clearTimeout(timer); trCache[key] = j; return j; },
+                  function (e) { if (timer) clearTimeout(timer); throw e; });
+            }
+            function translateBox(box) {
+              var lang = state.lang, b = trButton(box), out = box.querySelector('.tr');
+              var ps = Array.prototype.filter.call(box.querySelectorAll('.txt'), function (p) {
+                if (!p.hasAttribute('data-orig')) p.setAttribute('data-orig', p.textContent);
+                var t = p.getAttribute('data-orig');
+                return !!t.trim();
+              });
+              if (!ps.length || box.getAttribute('data-busy')) return;
+              box.setAttribute('data-busy', '1');
+              if (b) { b.disabled = true; b.textContent = 'Translating…'; }
+              var engine = '';
+              Promise.all(ps.map(function (p) {
+                return translateOne(p.getAttribute('data-orig'), lang).then(function (j) {
+                  engine = j.engine; p.textContent = j.text; p.setAttribute('lang', lang); p.classList.add('translated');
+                });
+              })).then(function () {
+                box.setAttribute('data-tr', lang);
+                out.hidden = false;
+                out.innerHTML = '<small>Machine translation' + (engine && engine !== 'none' ? ' (' + esc(engine) + ')' : '') + '. Check the original before relying on details.</small>';
+                if (b) b.textContent = 'Show original';
+              }).catch(function () {
+                showOriginal(box);
+                var text = ps.map(function (p) { return p.getAttribute('data-orig'); }).join('\n');
+                out.hidden = false;
+                out.innerHTML = '<small>Translation failed. <a target="_blank" rel="noopener" href="https://translate.google.com/?sl=auto&tl=' + lang + '&op=translate&text=' + encodeURIComponent(text.slice(0, 1500)) + '">Open in Google Translate &#8599;</a></small>';
+              }).then(function () { box.removeAttribute('data-busy'); if (b) b.disabled = false; relayout(); });
+            }
+            // auto-translate a newly opened popup when the visitor has chosen translation
+            map.on('popupopen', function (e) {
+              if (!state.autoTr) return;
+              var el = e.popup.getElement(); if (!el) return;
+              Array.prototype.forEach.call(el.querySelectorAll('.src'), function (box) {
+                var t = Array.prototype.map.call(box.querySelectorAll('.txt'), function (p) { return p.textContent; }).join(' ');
+                if (state.lang === 'ar' ? !AR.test(t) : AR.test(t) || state.lang !== 'en') translateBox(box);
+              });
+            });
+            // popup actions: translate, embed, jump to duplicate, correct location
+            document.addEventListener('click', function (e) {
+              var b = e.target.closest('[data-act]'); if (!b) return;
+              var act = b.getAttribute('data-act');
+              if (act === 'translate') {
+                var box = b.closest('.src');
+                if (box.getAttribute('data-tr') === state.lang) { showOriginal(box); setAutoTr(false); return; }
+                setAutoTr(true);
+                translateBox(box);
+          '''
+          s=s[:a]+NEW+s[b:]
+          p.write_text(s)
+          c=pathlib.Path('public/app.css'); t=c.read_text()
+          old='.pop .tr small { color: var(--muted); font-size: 11px; }'
+          assert t.count(old)==1
+          t=t.replace(old, old+'\n.pop .src p.translated { font-family: var(--sans); }\n.pop .tr:empty { display: none; }')
+          c.write_text(t)
+
+          PYEOF
+          python3 /tmp/fix.py
+          sha256sum public/app.js public/app.css
+          git rm -q .github/workflows/apply-translate-fix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/app.js public/app.css
+          git commit -m "Translate replaces post text in place; keep popup content on relayout (fixes translation and embeds vanishing)"
+          git push
